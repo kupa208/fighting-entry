@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rooftop Rumble — a two-player fighting game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    background: #12081f; color: #f2eef7;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; background: #1d1030; border-bottom: 2px solid #3a2358;
+  }
+  header h1 { font-size: 20px; letter-spacing: 0.5px; }
+  header h1 .r { color: #ff5ea8; }
+  button {
+    font: inherit; font-size: 13.5px; cursor: pointer;
+    background: #2a1845; color: #f2eef7; border: 1px solid #5b3d8a;
+    border-radius: 8px; padding: 6px 10px;
+  }
+  button:hover { background: #3a2260; }
+  button.on { background: #ff5ea8; border-color: #ff5ea8; color: #fff; font-weight: 700; }
+  #hud { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  #stage { flex: 1; position: relative; min-height: 0; background: #0b0616; display: flex; align-items: center; justify-content: center; }
+  canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .barWrap { width: 340px; }
+  .barRow { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+  .barRow.right { flex-direction: row-reverse; }
+  .hpBar { flex: 1; height: 16px; background: #0c0616; border: 1px solid #5b3d8a; border-radius: 8px; overflow: hidden; }
+  .hpBar.right { transform: scaleX(-1); }
+  .hpFill { height: 100%; width: 100%; background: linear-gradient(90deg, #57d977, #b6f34a); transition: width 120ms; }
+  .hpFill.low { background: linear-gradient(90deg, #ff5a3d, #ff2d55); }
+  .meterBar { height: 6px; background: #0c0616; border: 1px solid #5b3d8a; border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  .meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, #39d5ff, #ffe066); transition: width 120ms; }
+  .meterFill.ready { background: linear-gradient(90deg, #ffe066, #fff6bf); animation: meterPulse 0.6s ease-in-out infinite alternate; }
+  @keyframes meterPulse { from { filter: brightness(1); } to { filter: brightness(1.55); } }
+  #timer { font-size: 30px; font-weight: 800; width: 58px; text-align: center; color: #ffe066; }
+  .wins { color: #ff5ea8; letter-spacing: 2px; font-size: 15px; }
+  #banner {
+    position: absolute; top: 34%; left: 0; right: 0; text-align: center;
+    font-size: 64px; font-weight: 900; letter-spacing: 4px; color: #ffe066;
+    text-shadow: 0 4px 0 #b03a12, 0 8px 24px rgba(0,0,0,0.6); pointer-events: none;
+  }
+  #banner .sub { font-size: 22px; letter-spacing: 1px; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.8); margin-top: 6px; }
+  #banner.pop { animation: pop 0.35s ease-out; }
+  @keyframes pop { from { transform: scale(1.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px;
+    background: rgba(10, 4, 22, 0.82); backdrop-filter: blur(2px); text-align: center; padding: 20px;
+  }
+  .overlay h2 { font-size: 46px; letter-spacing: 2px; }
+  .overlay h2 .r { color: #ff5ea8; }
+  .overlay p { font-size: 15px; color: #cdbde8; max-width: 640px; line-height: 1.55; }
+  .pickRow { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .card {
+    border: 2px solid #5b3d8a; border-radius: 12px; padding: 12px 18px; cursor: pointer;
+    background: #241640; min-width: 190px;
+  }
+  .card.on { border-color: #ff5ea8; background: #3a1d55; }
+  .card b { font-size: 20px; display: block; }
+  .card span { font-size: 12.5px; color: #cdbde8; line-height: 1.4; display: block; margin-top: 4px; }
+  .card .dot { width: 18px; height: 18px; border-radius: 50%; display: inline-block; margin-bottom: 6px; }
+  .big { font-size: 18px; padding: 12px 34px; background: #ff5ea8; border-color: #ff5ea8; color: #fff; font-weight: 800; }
+  .big:hover { background: #ff7ab8; }
+  .keys { font-size: 12.5px; color: #9d8bc0; line-height: 1.7; }
+  .keys b { color: #e8e0f5; }
+  footer { padding: 6px 12px; font-size: 12.5px; color: #9d8bc0; background: #1d1030; border-top: 2px solid #3a2358; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rooftop <span class="r">Rumble</span></h1>
+  <button id="pauseBtn">⏸ Pause</button>
+  <button id="soundBtn" class="on">🔊 Sound</button>
+  <div id="hud">
+    <div class="barWrap">
+      <div class="barRow"><span id="name1">KAZE</span><span class="wins" id="wins1">○○</span>
+        <div class="hpBar"><div class="hpFill" id="hp1"></div></div></div>
+      <div class="meterBar"><div class="meterFill" id="meter1"></div></div>
+    </div>
+    <div id="timer">60</div>
+    <div class="barWrap">
+      <div class="barRow right"><span id="name2">BRUNO</span><span class="wins" id="wins2">○○</span>
+        <div class="hpBar right"><div class="hpFill" id="hp2"></div></div></div>
+      <div class="meterBar"><div class="meterFill" id="meter2"></div></div>
+    </div>
+  </div>
+</header>
+<div id="stage">
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <div id="banner"></div>
+  <div class="overlay" id="menu">
+    <h2>ROOFTOP <span class="r">RUMBLE</span></h2>
+    <p>Two fighters, one rooftop. Punch, kick, block and build meter for a
+    special — first to 2 rounds takes the match. Play against the CPU or
+    share the keyboard with a friend.</p>
+    <div class="pickRow">
+      <button data-mode="cpu" class="on">🤖 VS CPU</button>
+      <button data-mode="versus">👥 2 PLAYERS</button>
+    </div>
+    <div class="pickRow">
+      <button data-arena="dojo">⛩️ Dojo</button>
+      <button data-arena="rooftop" class="on">🌇 Rooftop dusk</button>
+      <button data-arena="neon">🌃 Neon street</button>
+    </div>
+    <div class="pickRow">
+      <div class="card on" data-fighter="kaze"><span class="dot" style="background:#3fb6ff"></span><b>KAZE</b><span>The Swift Wind — fast jabs, Gale Bolt special.</span></div>
+      <div class="card" data-fighter="bruno"><span class="dot" style="background:#ff7a3d"></span><b>BRUNO</b><span>The Mountain — slow, heavy hits, Ember Wave special.</span></div>
+    </div>
+    <p id="pickNote">You: KAZE · Opponent: BRUNO</p>
+    <button class="big" id="startBtn">🥊 FIGHT!</button>
+    <p class="keys">
+      <b>P1:</b> A/D move · W jump · S block · F punch · G kick · H special (50 meter)<br>
+      <b>P2:</b> ←/→ move · ↑ jump · ↓ block · , punch · . kick · / special &nbsp;·&nbsp; <b>Space</b> pause
+    </p>
+  </div>
+  <div class="overlay" id="endScreen" style="display:none">
+    <h2 id="endTitle">KAZE WINS!</h2>
+    <p id="endSub"></p>
+    <div class="pickRow">
+      <button class="big" id="rematchBtn">🔁 Rematch</button>
+      <button id="changeBtn">Change fighters</button>
+    </div>
+  </div>
+</div>
+<footer>Best of 3 rounds · 60-second timer · meter builds as you fight — spend 50 on a special. Everything runs offline, no libraries, no network.</footer>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
